@@ -1,0 +1,17 @@
+[package]
+name = "libostk"
+version = "0.1.0"
+edition = "2021"
+description = "Userspace client library for the ostk kernel — JSON-RPC over UDS, audit log tailer, envelope parser. The libfuse-shaped runtime for ostk integration daemons."
+repository = "https://github.com/os-tack/libostk"
+license = "MIT"
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tokio = { version = "1", features = ["fs", "io-util", "macros", "net", "rt", "sync", "time"] }
+tracing = "0.1"
+
+[dev-dependencies]
+tempfile = "3"
+tokio = { version = "1", features = ["full", "test-util"] }
