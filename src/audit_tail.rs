@@ -45,8 +45,8 @@
 use serde::{Deserialize, Serialize};
 use std::io;
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::Arc;
 use std::time::Duration;
 use tokio::fs;
 use tokio::io::{AsyncReadExt, AsyncSeekExt, SeekFrom};
@@ -173,9 +173,8 @@ pub async fn run(
         // a rotation (new inode) or a truncation (same inode, smaller size).
         // Both cases need a reset to EOF + partial clear.
         let current_inode = file_inode(&audit_path).await;
-        let inode_changed = current_inode != 0
-            && cursor.inode != 0
-            && current_inode != cursor.inode;
+        let inode_changed =
+            current_inode != 0 && cursor.inode != 0 && current_inode != cursor.inode;
         let shrunk = file_size < cursor.offset;
 
         if inode_changed || shrunk {
@@ -233,9 +232,8 @@ async fn resolve_initial_cursor(audit_path: &Path, cursor_path: &Path) -> io::Re
 
     match load_cursor(cursor_path).await {
         Some(stored) => {
-            let inode_changed = stored.inode != 0
-                && current_inode != 0
-                && stored.inode != current_inode;
+            let inode_changed =
+                stored.inode != 0 && current_inode != 0 && stored.inode != current_inode;
             if inode_changed {
                 tracing::info!(
                     old_inode = stored.inode,
@@ -260,7 +258,11 @@ async fn resolve_initial_cursor(audit_path: &Path, cursor_path: &Path) -> io::Re
                 // Valid stored cursor; adopt current inode if we didn't have one.
                 Ok(Cursor {
                     offset: stored.offset,
-                    inode: if stored.inode == 0 { current_inode } else { stored.inode },
+                    inode: if stored.inode == 0 {
+                        current_inode
+                    } else {
+                        stored.inode
+                    },
                 })
             }
         }
@@ -408,7 +410,11 @@ mod tests {
             let audit = dir.path().join("audit.jsonl");
             let cursor = dir.path().join(".fcp-discord").join("audit_cursor");
             fs::File::create(&audit).await.unwrap();
-            Self { _dir: dir, audit, cursor }
+            Self {
+                _dir: dir,
+                audit,
+                cursor,
+            }
         }
 
         async fn append(&self, line: &str) {
@@ -453,7 +459,10 @@ mod tests {
     async fn cursor_atomic_write_leaves_tmp_absent() {
         let dir = tempdir().unwrap();
         let path = dir.path().join("cursor");
-        let cursor = Cursor { offset: 42, inode: 1 };
+        let cursor = Cursor {
+            offset: 42,
+            inode: 1,
+        };
         save_cursor(&path, &cursor).await.unwrap();
         // After a successful save, the .tmp file should not exist.
         assert!(!path.with_extension("tmp").exists());
@@ -478,7 +487,8 @@ mod tests {
     async fn first_run_starts_at_eof() {
         let h = Harness::new().await;
         // Pre-populate the file with some content.
-        h.append(r#"{"event":"historical_event","timestamp":"t1"}"#).await;
+        h.append(r#"{"event":"historical_event","timestamp":"t1"}"#)
+            .await;
         h.append(r#"{"event":"another","timestamp":"t2"}"#).await;
 
         let cursor = resolve_initial_cursor(&h.audit, &h.cursor).await.unwrap();
@@ -496,8 +506,12 @@ mod tests {
 
         // Write a cursor at offset 0 with the correct inode.
         let inode = file_inode(&h.audit).await;
-        fs::create_dir_all(h.cursor.parent().unwrap()).await.unwrap();
-        save_cursor(&h.cursor, &Cursor { offset: 0, inode }).await.unwrap();
+        fs::create_dir_all(h.cursor.parent().unwrap())
+            .await
+            .unwrap();
+        save_cursor(&h.cursor, &Cursor { offset: 0, inode })
+            .await
+            .unwrap();
 
         let cursor = resolve_initial_cursor(&h.audit, &h.cursor).await.unwrap();
         assert_eq!(cursor.offset, 0, "valid cursor should be respected");
@@ -511,11 +525,18 @@ mod tests {
 
         // Write a cursor with a bogus inode — simulates rotation (old file
         // had a different inode than the current one).
-        fs::create_dir_all(h.cursor.parent().unwrap()).await.unwrap();
-        save_cursor(&h.cursor, &Cursor {
-            offset: 0,
-            inode: 999_999_999,
-        }).await.unwrap();
+        fs::create_dir_all(h.cursor.parent().unwrap())
+            .await
+            .unwrap();
+        save_cursor(
+            &h.cursor,
+            &Cursor {
+                offset: 0,
+                inode: 999_999_999,
+            },
+        )
+        .await
+        .unwrap();
 
         let cursor = resolve_initial_cursor(&h.audit, &h.cursor).await.unwrap();
         assert_eq!(
@@ -532,8 +553,18 @@ mod tests {
         let inode = file_inode(&h.audit).await;
 
         // Cursor claims offset past the end of the file.
-        fs::create_dir_all(h.cursor.parent().unwrap()).await.unwrap();
-        save_cursor(&h.cursor, &Cursor { offset: file_size + 1000, inode }).await.unwrap();
+        fs::create_dir_all(h.cursor.parent().unwrap())
+            .await
+            .unwrap();
+        save_cursor(
+            &h.cursor,
+            &Cursor {
+                offset: file_size + 1000,
+                inode,
+            },
+        )
+        .await
+        .unwrap();
 
         let cursor = resolve_initial_cursor(&h.audit, &h.cursor).await.unwrap();
         assert_eq!(cursor.offset, file_size);
@@ -579,9 +610,16 @@ mod tests {
         let cursor = h.cursor.clone();
         let offset_clone = offset.clone();
         let handle = tokio::spawn(async move {
-            run(audit, cursor, Duration::from_millis(50), tx, offset_clone, shutdown_rx)
-                .await
-                .unwrap();
+            run(
+                audit,
+                cursor,
+                Duration::from_millis(50),
+                tx,
+                offset_clone,
+                shutdown_rx,
+            )
+            .await
+            .unwrap();
         });
 
         // Wait for the tailer's initial cursor to be stored in the atomic.
@@ -600,12 +638,19 @@ mod tests {
         );
 
         // Append two NEW events.
-        h.append(r#"{"event":"presence_handshake.initiate","by":"scott","timestamp":"t1"}"#).await;
+        h.append(r#"{"event":"presence_handshake.initiate","by":"scott","timestamp":"t1"}"#)
+            .await;
         h.append(r#"{"event":"presence_handshake.confirm","initiator":"scott","confirmer":"x","timestamp":"t2"}"#).await;
 
         // Wait for dispatch.
-        let ev1 = tokio::time::timeout(Duration::from_secs(2), rx.recv()).await.unwrap().unwrap();
-        let ev2 = tokio::time::timeout(Duration::from_secs(2), rx.recv()).await.unwrap().unwrap();
+        let ev1 = tokio::time::timeout(Duration::from_secs(2), rx.recv())
+            .await
+            .unwrap()
+            .unwrap();
+        let ev2 = tokio::time::timeout(Duration::from_secs(2), rx.recv())
+            .await
+            .unwrap()
+            .unwrap();
 
         assert_eq!(ev1.event, "presence_handshake.initiate");
         assert_eq!(ev2.event, "presence_handshake.confirm");
@@ -615,10 +660,16 @@ mod tests {
 
         // Shut down and wait for the tailer to flush + exit cleanly.
         shutdown_tx.send(true).unwrap();
-        tokio::time::timeout(Duration::from_secs(2), handle).await.unwrap().unwrap();
+        tokio::time::timeout(Duration::from_secs(2), handle)
+            .await
+            .unwrap()
+            .unwrap();
 
         // Historical event must never have been dispatched.
-        assert!(rx.try_recv().is_err(), "historical event should not replay on first run");
+        assert!(
+            rx.try_recv().is_err(),
+            "historical event should not replay on first run"
+        );
 
         // Cursor should have been written on flush.
         assert!(h.cursor.exists(), "cursor file should exist after shutdown");
@@ -636,9 +687,16 @@ mod tests {
         let cursor = h.cursor.clone();
         let offset_clone = offset.clone();
         let handle = tokio::spawn(async move {
-            run(audit, cursor, Duration::from_millis(40), tx, offset_clone, shutdown_rx)
-                .await
-                .unwrap();
+            run(
+                audit,
+                cursor,
+                Duration::from_millis(40),
+                tx,
+                offset_clone,
+                shutdown_rx,
+            )
+            .await
+            .unwrap();
         });
 
         // Wait for the tailer to initialize (initial file is empty, so offset
@@ -648,7 +706,8 @@ mod tests {
         tokio::time::sleep(Duration::from_millis(100)).await;
 
         // Write the first half of a line (no newline) — simulates daemon mid-write.
-        h.append_partial(br#"{"event":"presence_handshake.initiate","by":"scott","#).await;
+        h.append_partial(br#"{"event":"presence_handshake.initiate","by":"scott","#)
+            .await;
 
         // Let the tailer poll — it should buffer this and NOT dispatch anything.
         tokio::time::sleep(Duration::from_millis(150)).await;
@@ -659,12 +718,18 @@ mod tests {
         h.append_partial(b"\n").await;
 
         // The reassembled line should now dispatch.
-        let ev = tokio::time::timeout(Duration::from_secs(2), rx.recv()).await.unwrap().unwrap();
+        let ev = tokio::time::timeout(Duration::from_secs(2), rx.recv())
+            .await
+            .unwrap()
+            .unwrap();
         assert_eq!(ev.event, "presence_handshake.initiate");
         assert_eq!(ev.payload["by"], "scott");
 
         shutdown_tx.send(true).unwrap();
-        tokio::time::timeout(Duration::from_secs(2), handle).await.unwrap().unwrap();
+        tokio::time::timeout(Duration::from_secs(2), handle)
+            .await
+            .unwrap()
+            .unwrap();
     }
 
     /// File truncation mid-run should be treated as rotation, not as a bug.
@@ -679,27 +744,44 @@ mod tests {
         let cursor = h.cursor.clone();
         let offset_clone = offset.clone();
         let handle = tokio::spawn(async move {
-            run(audit, cursor, Duration::from_millis(40), tx, offset_clone, shutdown_rx)
-                .await
-                .unwrap();
+            run(
+                audit,
+                cursor,
+                Duration::from_millis(40),
+                tx,
+                offset_clone,
+                shutdown_rx,
+            )
+            .await
+            .unwrap();
         });
         tokio::time::sleep(Duration::from_millis(100)).await;
 
         // Push a real event through.
         h.append(r#"{"event":"a","timestamp":"t1"}"#).await;
-        let _ = tokio::time::timeout(Duration::from_secs(2), rx.recv()).await.unwrap().unwrap();
+        let _ = tokio::time::timeout(Duration::from_secs(2), rx.recv())
+            .await
+            .unwrap()
+            .unwrap();
 
         // Truncate the file to zero length.
         fs::File::create(&h.audit).await.unwrap();
         tokio::time::sleep(Duration::from_millis(100)).await;
 
         // Append a new event; the tailer should pick it up.
-        h.append(r#"{"event":"post_truncation","timestamp":"t2"}"#).await;
-        let ev = tokio::time::timeout(Duration::from_secs(2), rx.recv()).await.unwrap().unwrap();
+        h.append(r#"{"event":"post_truncation","timestamp":"t2"}"#)
+            .await;
+        let ev = tokio::time::timeout(Duration::from_secs(2), rx.recv())
+            .await
+            .unwrap()
+            .unwrap();
         assert_eq!(ev.event, "post_truncation");
 
         shutdown_tx.send(true).unwrap();
-        tokio::time::timeout(Duration::from_secs(2), handle).await.unwrap().unwrap();
+        tokio::time::timeout(Duration::from_secs(2), handle)
+            .await
+            .unwrap()
+            .unwrap();
     }
 
     #[tokio::test]
@@ -713,9 +795,16 @@ mod tests {
         let cursor = h.cursor.clone();
         let offset_clone = offset.clone();
         let handle = tokio::spawn(async move {
-            run(audit, cursor, Duration::from_millis(50), tx, offset_clone, shutdown_rx)
-                .await
-                .unwrap();
+            run(
+                audit,
+                cursor,
+                Duration::from_millis(50),
+                tx,
+                offset_clone,
+                shutdown_rx,
+            )
+            .await
+            .unwrap();
         });
         tokio::time::sleep(Duration::from_millis(100)).await;
 

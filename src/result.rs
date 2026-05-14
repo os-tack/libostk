@@ -217,7 +217,10 @@ mod tests {
         let r = IntegrationResult::blocked("SYNTH_REFUSED: insufficient context");
         assert!(r.ok);
         assert_eq!(r.status, Status::Blocked);
-        assert_eq!(r.error.as_deref(), Some("SYNTH_REFUSED: insufficient context"));
+        assert_eq!(
+            r.error.as_deref(),
+            Some("SYNTH_REFUSED: insufficient context")
+        );
     }
 
     #[test]

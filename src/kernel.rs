@@ -5,11 +5,11 @@
 
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::Arc;
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
-use tokio::net::UnixStream;
 use tokio::net::unix::{OwnedReadHalf, OwnedWriteHalf};
+use tokio::net::UnixStream;
 
 /// A JSON-RPC request to the kernel.
 #[derive(Serialize)]
@@ -95,7 +95,9 @@ impl KernelClient {
         let stream = match tokio::time::timeout(
             std::time::Duration::from_secs(5),
             UnixStream::connect(&self.socket_path),
-        ).await {
+        )
+        .await
+        {
             Ok(Ok(s)) => s,
             Ok(Err(e)) => return Err(format!("socket connect: {e}")),
             Err(_) => return Err("kernel connect timeout (5s)".to_string()),
@@ -124,7 +126,11 @@ impl KernelClient {
     /// request, and drops the connection. For multi-call workflows that
     /// must share dispatcher state (e.g. session/events cursors), use
     /// `connect()` to keep one connection open across calls.
-    pub async fn call(&self, method: &str, params: Option<serde_json::Value>) -> Result<String, String> {
+    pub async fn call(
+        &self,
+        method: &str,
+        params: Option<serde_json::Value>,
+    ) -> Result<String, String> {
         let mut conn = self.connect().await?;
         let value = conn.call_json(method, params).await?;
         Ok(extract_text(&value))
@@ -193,15 +199,21 @@ impl KernelConnection {
                 "clientInfo": { "name": self.client_name, "version": self.client_version }
             })),
         };
-        let mut init_line = serde_json::to_string(&init_req).map_err(|e| format!("serialize init: {e}"))?;
+        let mut init_line =
+            serde_json::to_string(&init_req).map_err(|e| format!("serialize init: {e}"))?;
         init_line.push('\n');
-        self.writer.write_all(init_line.as_bytes()).await.map_err(|e| format!("write init: {e}"))?;
+        self.writer
+            .write_all(init_line.as_bytes())
+            .await
+            .map_err(|e| format!("write init: {e}"))?;
 
         let mut init_resp_line = String::new();
         match tokio::time::timeout(
             std::time::Duration::from_secs(10),
             self.reader.read_line(&mut init_resp_line),
-        ).await {
+        )
+        .await
+        {
             Ok(Ok(0)) => return Err("kernel closed connection during init".to_string()),
             Ok(Ok(_)) => {}
             Ok(Err(e)) => return Err(format!("read init: {e}")),
@@ -217,9 +229,13 @@ impl KernelConnection {
             "jsonrpc": "2.0",
             "method": "notifications/initialized"
         });
-        let mut notif_line = serde_json::to_string(&notif).map_err(|e| format!("serialize notif: {e}"))?;
+        let mut notif_line =
+            serde_json::to_string(&notif).map_err(|e| format!("serialize notif: {e}"))?;
         notif_line.push('\n');
-        self.writer.write_all(notif_line.as_bytes()).await.map_err(|e| format!("write notif: {e}"))?;
+        self.writer
+            .write_all(notif_line.as_bytes())
+            .await
+            .map_err(|e| format!("write notif: {e}"))?;
         Ok(())
     }
 
@@ -241,13 +257,18 @@ impl KernelConnection {
         };
         let mut line = serde_json::to_string(&req).map_err(|e| format!("serialize: {e}"))?;
         line.push('\n');
-        self.writer.write_all(line.as_bytes()).await.map_err(|e| format!("write: {e}"))?;
+        self.writer
+            .write_all(line.as_bytes())
+            .await
+            .map_err(|e| format!("write: {e}"))?;
 
         let mut response_line = String::new();
         match tokio::time::timeout(
             std::time::Duration::from_secs(30),
             self.reader.read_line(&mut response_line),
-        ).await {
+        )
+        .await
+        {
             Ok(Ok(0)) => return Err("kernel closed connection".to_string()),
             Ok(Ok(_)) => {}
             Ok(Err(e)) => return Err(format!("read: {e}")),
@@ -282,7 +303,9 @@ fn extract_text(value: &serde_json::Value) -> String {
             .iter()
             .filter_map(|item| {
                 if item.get("type").and_then(|t| t.as_str()) == Some("text") {
-                    item.get("text").and_then(|t| t.as_str()).map(unwrap_bash_envelope)
+                    item.get("text")
+                        .and_then(|t| t.as_str())
+                        .map(unwrap_bash_envelope)
                 } else {
                     None
                 }

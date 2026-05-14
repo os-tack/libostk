@@ -30,8 +30,8 @@ pub mod envelope;
 pub mod kernel;
 pub mod result;
 
-pub use audit_tail::{AuditEvent, run as run_audit_tail};
+pub use audit_tail::{run as run_audit_tail, AuditEvent};
 pub use caller::CallerIdentity;
-pub use envelope::{EnvelopeLine, split_body};
+pub use envelope::{split_body, EnvelopeLine};
 pub use kernel::{KernelClient, KernelConnection};
 pub use result::{Effect, IntegrationResult, Status};

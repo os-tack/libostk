@@ -198,7 +198,10 @@ mod tests {
         assert_eq!(parsed.fields.len(), 3);
         assert_eq!(parsed.fields[0], ("glyph".into(), "⊙".into()));
         assert_eq!(parsed.fields[1], ("initiator".into(), "scott".into()));
-        assert_eq!(parsed.fields[2], ("at".into(), "2026-04-08T05:00:00Z".into()));
+        assert_eq!(
+            parsed.fields[2],
+            ("at".into(), "2026-04-08T05:00:00Z".into())
+        );
     }
 
     #[test]
@@ -223,7 +226,8 @@ mod tests {
 
     #[test]
     fn maintenance_active() {
-        let line = "[maintenance] cycle:47 phase:active kind:clear_tool_uses ack:ok expect:system_warning";
+        let line =
+            "[maintenance] cycle:47 phase:active kind:clear_tool_uses ack:ok expect:system_warning";
         let parsed = parse_envelope_line(line).expect("should parse");
         assert_eq!(parsed.fields.len(), 5);
         assert_eq!(parsed.fields[2], ("kind".into(), "clear_tool_uses".into()));
@@ -291,8 +295,8 @@ mod tests {
         // ISO 8601 timestamps contain `:` — but since we only split on the
         // first `:` of a token (not spaces), this works because the whole
         // timestamp is one token.
-        let parsed = parse_envelope_line("[presence] at:2026-04-08T05:00:00Z")
-            .expect("should parse");
+        let parsed =
+            parse_envelope_line("[presence] at:2026-04-08T05:00:00Z").expect("should parse");
         assert_eq!(parsed.fields[0].1, "2026-04-08T05:00:00Z");
     }
 
@@ -371,8 +375,8 @@ mod tests {
 
     #[test]
     fn render_fields_only() {
-        let parsed = parse_envelope_line("[presence] glyph:● initiator:scott")
-            .expect("should parse");
+        let parsed =
+            parse_envelope_line("[presence] glyph:● initiator:scott").expect("should parse");
         assert_eq!(parsed.render_fields(), "glyph:● initiator:scott");
     }
 
@@ -387,8 +391,8 @@ mod tests {
     fn tolerates_extra_spaces_between_fields() {
         // Multiple spaces between fields should be tolerated (real kernel output
         // sometimes has alignment padding).
-        let parsed = parse_envelope_line("[presence] glyph:⊙  initiator:scott")
-            .expect("should parse");
+        let parsed =
+            parse_envelope_line("[presence] glyph:⊙  initiator:scott").expect("should parse");
         assert_eq!(parsed.fields.len(), 2);
     }
 }
